@@ -67,7 +67,9 @@ where the two versions behave differently. The `SHLIB_LINK` list in
   line. A bad header in a query over many rows aborts the whole statement;
   that is the intended behaviour (owner's ruling, 2026-11-25), so there is no
   NULL-returning variant. The README documents the deliberate `NULL` returns (a header that is
-  not a 2D image with both axes at least 2 pixels long); keep that list and
+  not a 2D image with both axes at least 2 pixels long, the axes being `ZNAXISn` when `ZIMAGE = T`;
+  a header with no celestial WCS: AST reads it without error and finds no WCS, or no sky frame, and an
+  AST error status still raises); keep that list and
   the code in step.
 - AST failures are raised with `pgast_ast_error(code, ...)` (`src/pgast.h`),
   never a bare `ereport(ERROR, ...)`: AST's error status is global to the
