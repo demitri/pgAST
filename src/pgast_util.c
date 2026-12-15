@@ -126,6 +126,10 @@ void pgast_polygon_set_boundbox(POLYGON *polygon)
 AstFrameSet *pgast_read_icrs_wcs(AstFitsChan *fitsChan, const char *caller)
 {
 	astClear(fitsChan, "Card"); // read from the first card
+	// Only the primary description is used. An alternate description AST cannot
+	// read (e.g. a -TAB axis whose lookup table is not in the header) must not
+	// fail the whole header: with IgnoreBadAlt AST skips it and keeps the primary.
+	astSet(fitsChan, "IgnoreBadAlt=1");
 	AstObject *wcs = astRead(fitsChan);
 	if (wcs == AST__NULL || !astIsAFrameSet(wcs))
 		pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (%s): No valid WCS could be read from the provided header.", caller);

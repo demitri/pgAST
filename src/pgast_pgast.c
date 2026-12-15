@@ -187,7 +187,9 @@ wcs_test(PG_FUNCTION_ARGS)
 		astPutFits(fitschan, <header line>, 0);
 	*/
 	
-	/* read the WCS from the header */
+	/* read the WCS from the header; an unreadable alternate description
+	   (e.g. -TAB) is skipped, the primary is used */
+	astSet( fitschan, "IgnoreBadAlt=1" );
 	wcsinfo = astRead( fitschan );
 	
 	/* test if WCS is a SkyFrame */

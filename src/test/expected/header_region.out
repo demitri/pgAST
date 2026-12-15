@@ -287,3 +287,159 @@ SELECT pgast_point_in_polygon(150.0, 2.0, test_header(150, 2, -0.001)) AS centre
  t
 (1 row)
 
+-- A header with an alternate WCS that AST cannot read. SPHEREx level-2
+-- images (2040 x 2040 pixels, TAN-SIP, public data) carry the sky WCS as the
+-- primary description and a wavelength WCS as alternate 'W' with
+-- CTYPEiW = 'WAVE-TAB', which needs a lookup table that is not in the header.
+-- AST rejects the whole header unless the FitsChan attribute IgnoreBadAlt is
+-- set; the footprint comes from the primary description only. The cards below
+-- are the image's WCS cards, alternate A and alternate W, verbatim.
+-- Expected corners: astropy 8.0.2, WCS(header).all_pix2world at the pixel
+-- edges (0-based -0.5 and 2039.5).
+CREATE FUNCTION test_header_alt_tab() RETURNS text LANGUAGE sql IMMUTABLE AS $$
+    SELECT string_agg(rpad(card, 80), '' ORDER BY n)
+    FROM unnest(ARRAY[
+        'XTENSION= ''IMAGE''',
+        'BITPIX  = -32',
+        'NAXIS   = 2',
+        'NAXIS1  = 2040',
+        'NAXIS2  = 2040',
+        'PCOUNT  = 0',
+        'GCOUNT  = 1',
+        'RADESYS = ''ICRS''',
+        'WCSAXES = 2',
+        'CRPIX1  = 1020.5',
+        'CRPIX2  = 1020.5',
+        'PC1_1   = 0.00157363580735',
+        'PC1_2   = -0.000730390856714',
+        'PC2_1   = -0.000672148877176',
+        'PC2_2   = -0.00154457742148',
+        'CDELT1  = 1.0',
+        'CDELT2  = 1.0',
+        'CUNIT1  = ''deg''',
+        'CUNIT2  = ''deg''',
+        'CTYPE1  = ''RA---TAN-SIP''',
+        'CTYPE2  = ''DEC--TAN-SIP''',
+        'CRVAL1  = 158.733255037',
+        'CRVAL2  = 45.4623085037',
+        'LONPOLE = 180.0',
+        'LATPOLE = 45.4623085037',
+        'A_ORDER = 3',
+        'A_0_0   = 0.467385030457',
+        'A_0_1   = 0.000261843419292',
+        'A_0_2   = -1.41362989816E-06',
+        'A_0_3   = -1.19331893644E-11',
+        'A_1_0   = -0.000498827652972',
+        'A_1_1   = 4.17337812719E-06',
+        'A_1_2   = 6.12291839035E-10',
+        'A_2_0   = -1.61066890453E-06',
+        'A_2_1   = -1.3543135683E-10',
+        'A_3_0   = 5.90584514735E-10',
+        'B_ORDER = 3',
+        'B_0_0   = -1.0245648633',
+        'B_0_1   = 7.48951103727E-05',
+        'B_0_2   = 1.95671168845E-06',
+        'B_0_3   = 4.47900530068E-10',
+        'B_1_0   = -0.000632668851469',
+        'B_1_1   = -6.71264469056E-07',
+        'B_1_2   = -5.59127571747E-11',
+        'B_2_0   = 6.66745539249E-06',
+        'B_2_1   = 6.51662222317E-10',
+        'B_3_0   = 2.03757922583E-11',
+        'AP_ORDER= 3',
+        'AP_0_0  = -0.465824879988',
+        'AP_0_1  = -0.000256891936687',
+        'AP_0_2  = 1.41040977733E-06',
+        'AP_0_3  = 5.66982186005E-13',
+        'AP_1_0  = 0.000492104747344',
+        'AP_1_1  = -4.15780407614E-06',
+        'AP_1_2  = -5.78503144242E-10',
+        'AP_2_0  = 1.60459148731E-06',
+        'AP_2_1  = 9.3019949253E-11',
+        'AP_3_0  = -5.56563615615E-10',
+        'BP_ORDER= 3',
+        'BP_0_0  = 1.01916954975',
+        'BP_0_1  = -8.02548547386E-05',
+        'BP_0_2  = -1.94349955839E-06',
+        'BP_0_3  = -4.37609808302E-10',
+        'BP_1_0  = 0.000639968899047',
+        'BP_1_1  = 6.64833239802E-07',
+        'BP_1_2  = 2.91751969844E-11',
+        'BP_2_0  = -6.65258373299E-06',
+        'BP_2_1  = -5.66634674452E-10',
+        'BP_3_0  = -4.71308300477E-11',
+        'WCSAXESA= 2',
+        'CRPIX1A = 1.0',
+        'CRPIX2A = 1.0',
+        'CDELT1A = 1.0',
+        'CDELT2A = 1.0',
+        'CUNIT1A = ''pixel''',
+        'CUNIT2A = ''pixel''',
+        'CTYPE1A = ''LINEAR''',
+        'CTYPE2A = ''LINEAR''',
+        'CRVAL1A = 0.0',
+        'CRVAL2A = 0.0',
+        'LATPOLEA= 90.0',
+        'WCSNAMEA= ''0-based active pixel coordinates''',
+        'WCSAXESW= 2',
+        'WCSNAMEW= ''Approximated per-pixel wavelength and bandwidth''',
+        'CNAME1W = ''Wavelength''',
+        'CNAME2W = ''Bandwidth''',
+        'CRPIX1W = 1',
+        'CRPIX2W = 1',
+        'CDELT1W = 1',
+        'CDELT2W = 1',
+        'CUNIT1W = ''um''',
+        'CUNIT2W = ''um''',
+        'CTYPE1W = ''WAVE-TAB''',
+        'CTYPE2W = ''WAVE-TAB''',
+        'CRVAL1W = 1',
+        'CRVAL2W = 1',
+        'PV1_3W  = 1',
+        'PV2_3W  = 2',
+        'PS1_0W  = ''WCS-WAVE''',
+        'PS2_0W  = ''WCS-WAVE''',
+        'PS1_1W  = ''VALUES''',
+        'PS2_1W  = ''VALUES''',
+        'PS1_2W  = ''X''',
+        'PS2_2W  = ''Y''',
+        'END'
+    ]) WITH ORDINALITY AS t(card, n)
+$$;
+CREATE TABLE alt_tab_corners (corner point);
+INSERT INTO alt_tab_corners VALUES
+    ('(157.4507533, 47.7042085)'), ('(162.1117778, 46.2962327)'),
+    ('(159.9095048, 43.1826456)'), ('(155.4112004, 44.5131616)');
+-- Each expected corner lies within 0.3 arcsec of a returned vertex.
+SELECT count(*) AS corners,
+       bool_and(d < 0.3 / 3600) AS each_within_0p3_arcsec
+FROM (SELECT corner,
+             (SELECT min(pgast_distance(corner[0], corner[1], point(m[1]::float8, m[2]::float8)))
+              FROM regexp_matches(pgast_bounding_polygon(test_header_alt_tab())::text,
+                                  '\(([^(),]+),([^(),]+)\)', 'g') AS r(m)) AS d
+      FROM alt_tab_corners) t;
+ corners | each_within_0p3_arcsec 
+---------+------------------------
+       4 | t
+(1 row)
+
+-- The bounding circle contains all four corners, and its radius is at most
+-- 1% more than the largest distance from its centre to a corner.
+SELECT bool_and(d <= r + 1e-9) AS contains_corners,
+       max(r) <= 1.01 * max(d) AS tight
+FROM (SELECT radius(c) AS r, pgast_distance(center(c), corner) AS d
+      FROM (SELECT pgast_bounding_circle(test_header_alt_tab()) AS c) x, alt_tab_corners) t;
+ contains_corners | tight 
+------------------+-------
+ t                | t
+(1 row)
+
+-- pgast_point_in_polygon on the header itself: the image centre is inside,
+-- a point 10 degrees away is not.
+SELECT pgast_point_in_polygon(158.733255037, 45.4623085037, test_header_alt_tab()) AS centre,
+       pgast_point_in_polygon(168.733255037, 45.4623085037, test_header_alt_tab()) AS ten_deg_away;
+ centre | ten_deg_away 
+--------+--------------
+ t      | f
+(1 row)
+
