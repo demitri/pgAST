@@ -119,7 +119,7 @@ void pgast_polygon_set_boundbox(POLYGON *polygon)
  pgAST works in ICRS. Setting System on the FrameSet re-maps its current
  (sky) Frame, keeping the FrameSet consistent (SUN/211, "Maintaining the
  Integrity of FrameSets"), so a header in, e.g., Galactic or FK4
- coordinates yields ICRS positions. Raises an error if there is no WCS, if
+ coordinates yields ICRS positions. Raises an error if
  the WCS cannot be read or the conversion fails. Returns AST__NULL (no
  error) when the header has no celestial WCS: AST read it without error and
  found no WCS at all, or only a WCS without a sky frame (e.g. LINEAR axes, as in a

@@ -412,7 +412,7 @@ CREATE FUNCTION test_header_epsf() RETURNS text LANGUAGE sql IMMUTABLE AS $$
     ]) WITH ORDINALITY AS t(card, n)
 $$;
 CREATE FUNCTION test_header_linear() RETURNS text LANGUAGE sql IMMUTABLE AS $$
-    SELECT replace(replace(test_header(150, 2, -0.001), '''RA---TAN''', '''LINEAR'''), '''DEC--TAN''', '''LINEAR''')
+    SELECT replace(replace(test_header(150, 2, -0.001), '''RA---TAN''', '''LINEAR  '''), '''DEC--TAN''', '''LINEAR   ''')
 $$;
 SELECT h.name,
        pgast_bounding_polygon(h.header) IS NULL AS polygon_null,
@@ -426,6 +426,18 @@ FROM (VALUES ('epsf', test_header_epsf()), ('linear', test_header_linear())) AS 
 -- also in the shapes above: a tile-compressed image with an unknown
 -- projection, and a table-shaped header (no ZIMAGE) with one.
 SELECT test_error($q$SELECT pgast_bounding_polygon(replace(test_header_flags(), '''RA---TAN-SIP''', '''RA---QQQ-SIP'''))$q$) AS flags_unknown_projection;
-SELECT test_error($q$SELECT pgast_bounding_polygon(replace(test_header_flags(), 'CRVAL1  = 158.733255037', 'CRVAL1  = ''abc'''))$q$) AS flags_bad_crval;
+SELECT test_error($q$SELECT pgast_bounding_polygon(replace(test_header_flags(), 'CRVAL1  = 158.733255037', 'CRVAL1  = ''abc''      '))$q$) AS flags_bad_crval;
 SELECT test_error($q$SELECT pgast_cutout(replace(test_header_flags(), '''RA---TAN-SIP''', '''RA---QQQ-SIP'''), 158.7, 45.4, 36.0)$q$) AS flags_cutout_unknown_projection;
 SELECT pgast_point_in_polygon(150.0, 2.0, test_header(150, 2, -0.001)) AS centre_after_errors;
+
+-- A rectangular tile-compressed image whose both axes differ from the table's
+-- (8 x 37): 200 x 100 pixels. Its footprint is that of the same image
+-- uncompressed.
+SELECT pgast_bounding_polygon(
+         string_agg(rpad(card, 80), '' ORDER BY n) || substr(test_header(150, 2, -0.001), 5 * 80 + 1))::text
+       = pgast_bounding_polygon(replace(test_header(150, 2, -0.001),
+                                        'NAXIS1  =                  100', 'NAXIS1  =                  200'))::text
+       AS compressed_rectangle_same_as_plain
+FROM unnest(ARRAY['XTENSION= ''BINTABLE''', 'BITPIX  = 8', 'NAXIS   = 2', 'NAXIS1  = 8', 'NAXIS2  = 37',
+                  'PCOUNT  = 0', 'GCOUNT  = 1', 'ZIMAGE  = T', 'ZNAXIS  = 2', 'ZNAXIS1 = 200', 'ZNAXIS2 = 100'])
+     WITH ORDINALITY AS t(card, n);
