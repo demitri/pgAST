@@ -85,58 +85,71 @@ AstPolygon* fitsheader2polygon(const char *header, int *npoints) //, double *pol
 
 	// Read the image dimensions from the header
 	// -----------------------------------------
+	// A tile-compressed image is stored as a binary table: NAXISn describe the
+	// table (e.g. 8 x 2040) and the image is described by ZNAXISn (ZIMAGE = T).
+	// The WCS belongs to the image, so its size comes from ZNAXISn.
 	{
-		// read NAXIS value
-		// ----------------
+		int zimage = 0;
+		astGetFitsL(fitsChan, "ZIMAGE", &zimage); // stays 0 if absent
+		if (!astOK) { // keyword present but its value is not a logical
+			pgast_ast_end();
+			pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (fitsheader2polygon): could not read 'ZIMAGE' as a logical.");
+		}
+		const char *naxis_key = zimage ? "ZNAXIS" : "NAXIS";
+		const char *naxis1_key = zimage ? "ZNAXIS1" : "NAXIS1";
+		const char *naxis2_key = zimage ? "ZNAXIS2" : "NAXIS2";
+
+		// read NAXIS (ZNAXIS) value
+		// -------------------------
 		int naxes;
 		int success;
-		success = astGetFitsI(fitsChan, "NAXIS", &naxes); // returns 0 if not found, 1 otherwise
+		success = astGetFitsI(fitsChan, naxis_key, &naxes); // returns 0 if not found, 1 otherwise
 		if (!astOK) { // keyword present but its value is not an integer
 			pgast_ast_end();
-			pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (fitsheader2polygon): could not read 'NAXIS' as an integer.");
+			pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (fitsheader2polygon): could not read '%s' as an integer.", naxis_key);
 		}
 		if (success == 0) {
-			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): astGetFits did not find 'NAXIS' keyword.")));
+			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): astGetFits did not find '%s' keyword.", naxis_key)));
 			pgast_ast_end();
 			return AST__NULL;
 		}
 		else if (naxes != 2) {
-			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): header is not a 2D image (NAXIS=%d).", naxes)));
+			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): header is not a 2D image (%s=%d).", naxis_key, naxes)));
 			pgast_ast_end();
 			return AST__NULL;
 		}
-		// read NAXIS1 value
-		// -----------------
-		success = astGetFitsI(fitsChan, "NAXIS1", &dim1);
+		// read NAXIS1 (ZNAXIS1) value
+		// ---------------------------
+		success = astGetFitsI(fitsChan, naxis1_key, &dim1);
 		if (!astOK) { // keyword present but its value is not an integer
 			pgast_ast_end();
-			pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (fitsheader2polygon): could not read 'NAXIS1' as an integer.");
+			pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (fitsheader2polygon): could not read '%s' as an integer.", naxis1_key);
 		}
 		if (success == 0) {
-			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): astGetFits did not find 'NAXIS1' keyword.")));
+			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): astGetFits did not find '%s' keyword.", naxis1_key)));
 			pgast_ast_end();
 			return AST__NULL;
 		}
 		else if (dim1 < 2) {
-			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): Each axis must have dimension >= 2 (NAXIS1=%d).", dim1)));
+			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): Each axis must have dimension >= 2 (%s=%d).", naxis1_key, dim1)));
 			pgast_ast_end();
 			return AST__NULL;
 		}
 
-		// read NAXIS2 value
-		// -----------------
-		success = astGetFitsI(fitsChan, "NAXIS2", &dim2);
+		// read NAXIS2 (ZNAXIS2) value
+		// ---------------------------
+		success = astGetFitsI(fitsChan, naxis2_key, &dim2);
 		if (!astOK) { // keyword present but its value is not an integer
 			pgast_ast_end();
-			pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (fitsheader2polygon): could not read 'NAXIS2' as an integer.");
+			pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (fitsheader2polygon): could not read '%s' as an integer.", naxis2_key);
 		}
 		if (success == 0) {
-			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): astGetFits did not find 'NAXIS2' keyword.")));
+			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): astGetFits did not find '%s' keyword.", naxis2_key)));
 			pgast_ast_end();
 			return AST__NULL;
 		}
 		else if (dim2 < 2) {
-			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): Each axis must have dimension >= 2 (NAXIS2=%d).", dim2)));
+			ereport(DEBUG1, (errmsg("pgAST error (fitsheader2polygon): Each axis must have dimension >= 2 (%s=%d).", naxis2_key, dim2)));
 			pgast_ast_end();
 			return AST__NULL;
 		}
@@ -146,6 +159,11 @@ AstPolygon* fitsheader2polygon(const char *header, int *npoints) //, double *pol
 	// Read the WCS, in ICRS (after the NAXIS reads above: astRead may remove
 	// the WCS cards from the FitsChan).
 	wcs_frames = pgast_read_icrs_wcs(fitsChan, "fitsheader2polygon");
+	if (wcs_frames == AST__NULL) {
+		// no celestial WCS: no sky footprint (the documented NULL case)
+		pgast_ast_end();
+		return AST__NULL;
+	}
 	pixel_frame = astGetFrame(wcs_frames, AST__BASE);
 	sky_frame = astGetFrame(wcs_frames, AST__CURRENT);
 	// ---------------------------------------------

@@ -351,3 +351,81 @@ FROM (SELECT radius(c) AS r, pgast_distance(center(c), corner) AS d
 -- a point 10 degrees away is not.
 SELECT pgast_point_in_polygon(158.733255037, 45.4623085037, test_header_alt_tab()) AS centre,
        pgast_point_in_polygon(168.733255037, 45.4623085037, test_header_alt_tab()) AS ten_deg_away;
+
+-- SPHEREx level-2 FLAGS: a tile-compressed image stored as a BINTABLE
+-- (ZIMAGE = T). NAXIS1/NAXIS2 are the table's (8 x 2040); the image is
+-- ZNAXIS1 x ZNAXIS2 = 2040 x 2040 and carries the same WCS as the IMAGE
+-- extension above, so its footprint is that of test_header_alt_tab(): the
+-- same four corners (astropy on the decompressed image's WCS). Sized from the
+-- table it would be a strip.
+CREATE FUNCTION test_header_flags() RETURNS text LANGUAGE sql IMMUTABLE AS $$
+    SELECT string_agg(rpad(card, 80), '' ORDER BY n) ||
+           substr(test_header_alt_tab(), 7 * 80 + 1) -- the WCS cards, after the 7 structural cards
+    FROM unnest(ARRAY[
+        'XTENSION= ''BINTABLE''',
+        'BITPIX  = 8',
+        'NAXIS   = 2',
+        'NAXIS1  = 8',
+        'NAXIS2  = 2040',
+        'PCOUNT  = 13437387',
+        'GCOUNT  = 1',
+        'TFIELDS = 1',
+        'TTYPE1  = ''COMPRESSED_DATA''',
+        'TFORM1  = ''1PB(7328)''',
+        'ZIMAGE  = T',
+        'ZTENSION= ''IMAGE''',
+        'ZBITPIX = 32',
+        'ZNAXIS  = 2',
+        'ZNAXIS1 = 2040',
+        'ZNAXIS2 = 2040',
+        'ZPCOUNT = 0',
+        'ZGCOUNT = 1',
+        'ZCMPTYPE= ''RICE_1'''
+    ]) WITH ORDINALITY AS t(card, n)
+$$;
+
+SELECT count(*) AS corners,
+       bool_and(d < 0.3 / 3600) AS each_within_0p3_arcsec
+FROM (SELECT corner,
+             (SELECT min(pgast_distance(corner[0], corner[1], point(m[1]::float8, m[2]::float8)))
+              FROM regexp_matches(pgast_bounding_polygon(test_header_flags())::text,
+                                  '\(([^(),]+),([^(),]+)\)', 'g') AS r(m)) AS d
+      FROM alt_tab_corners) t;
+SELECT bool_and(d <= r + 1e-9) AS contains_corners,
+       max(r) <= 1.01 * max(d) AS tight,
+       max(r) > 2.4 AS image_sized
+FROM (SELECT radius(c) AS r, pgast_distance(center(c), corner) AS d
+      FROM (SELECT pgast_bounding_circle(test_header_flags()) AS c) x, alt_tab_corners) t;
+SELECT pgast_point_in_polygon(158.733255037, 45.4623085037, test_header_flags()) AS centre,
+       pgast_point_in_polygon(157.5, 47.5, test_header_flags()) AS near_corner_beyond_a_strip;
+
+-- A table with no celestial WCS (SPHEREx EPSF: 8752 x 441, a table of
+-- columns, no WCS keywords) has no sky footprint: NULL from every function,
+-- not an error. The same for an image whose WCS has no sky axes (LINEAR).
+CREATE FUNCTION test_header_epsf() RETURNS text LANGUAGE sql IMMUTABLE AS $$
+    SELECT string_agg(rpad(card, 80), '' ORDER BY n)
+    FROM unnest(ARRAY[
+        'XTENSION= ''BINTABLE''', 'BITPIX  = 8', 'NAXIS   = 2', 'NAXIS1  = 8752', 'NAXIS2  = 441',
+        'PCOUNT  = 0', 'GCOUNT  = 1', 'TFIELDS = 2',
+        'TTYPE1  = ''BINX''', 'TFORM1  = ''J''', 'TTYPE2  = ''EPSF''', 'TFORM2  = ''1089D''',
+        'TDIM2   = ''(33,33)''', 'EXTNAME = ''EPSF''', 'DETECTOR= ''1''', 'DETCOORD= ''sky''', 'END'
+    ]) WITH ORDINALITY AS t(card, n)
+$$;
+CREATE FUNCTION test_header_linear() RETURNS text LANGUAGE sql IMMUTABLE AS $$
+    SELECT replace(replace(test_header(150, 2, -0.001), '''RA---TAN''', '''LINEAR'''), '''DEC--TAN''', '''LINEAR''')
+$$;
+SELECT h.name,
+       pgast_bounding_polygon(h.header) IS NULL AS polygon_null,
+       pgast_bounding_circle(h.header) IS NULL AS circle_null,
+       pgast_point_in_polygon(150.0, 2.0, h.header) IS NULL AS point_in_null,
+       pgast_cutout(h.header, 150.0, 2.0, 36.0) IS NULL AS cutout_null,
+       pgast_icrs_polygon_overlaps_hdu(polygon '((149,1),(151,1),(151,3),(149,3))', h.header) IS NULL AS overlaps_null
+FROM (VALUES ('epsf', test_header_epsf()), ('linear', test_header_linear())) AS h(name, header) ORDER BY h.name;
+
+-- A header that has celestial WCS keywords AST cannot read is still an error,
+-- also in the shapes above: a tile-compressed image with an unknown
+-- projection, and a table-shaped header (no ZIMAGE) with one.
+SELECT test_error($q$SELECT pgast_bounding_polygon(replace(test_header_flags(), '''RA---TAN-SIP''', '''RA---QQQ-SIP'''))$q$) AS flags_unknown_projection;
+SELECT test_error($q$SELECT pgast_bounding_polygon(replace(test_header_flags(), 'CRVAL1  = 158.733255037', 'CRVAL1  = ''abc'''))$q$) AS flags_bad_crval;
+SELECT test_error($q$SELECT pgast_cutout(replace(test_header_flags(), '''RA---TAN-SIP''', '''RA---QQQ-SIP'''), 158.7, 45.4, 36.0)$q$) AS flags_cutout_unknown_projection;
+SELECT pgast_point_in_polygon(150.0, 2.0, test_header(150, 2, -0.001)) AS centre_after_errors;

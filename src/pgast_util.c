@@ -120,8 +120,12 @@ void pgast_polygon_set_boundbox(POLYGON *polygon)
  (sky) Frame, keeping the FrameSet consistent (SUN/211, "Maintaining the
  Integrity of FrameSets"), so a header in, e.g., Galactic or FK4
  coordinates yields ICRS positions. Raises an error if there is no WCS, if
- it has no sky frame, or if the conversion fails. The FrameSet belongs to
- the caller's AST context.
+ the WCS cannot be read or the conversion fails. Returns AST__NULL (no
+ error) when the header has no celestial WCS: AST read it without error and
+ found no WCS at all, or only a WCS without a sky frame (e.g. LINEAR axes, as in a
+ table extension). A header that has WCS keywords AST cannot read is an error, not
+ NULL: AST sets its error status, which this function checks. Callers must treat
+ AST__NULL as "no sky footprint". The FrameSet belongs to the caller's AST context.
  */
 AstFrameSet *pgast_read_icrs_wcs(AstFitsChan *fitsChan, const char *caller)
 {
@@ -131,12 +135,16 @@ AstFrameSet *pgast_read_icrs_wcs(AstFitsChan *fitsChan, const char *caller)
 	// fail the whole header: with IgnoreBadAlt AST skips it and keeps the primary.
 	astSet(fitsChan, "IgnoreBadAlt=1");
 	AstObject *wcs = astRead(fitsChan);
-	if (wcs == AST__NULL || !astIsAFrameSet(wcs))
+	if (!astOK)
 		pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (%s): No valid WCS could be read from the provided header.", caller);
+	if (wcs == AST__NULL || !astIsAFrameSet(wcs))
+		return AST__NULL; // no WCS in the header
 
 	AstFrame *sky_frame = astGetFrame((AstFrameSet *)wcs, AST__CURRENT);
+	if (!astOK)
+		pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (%s): No valid WCS could be read from the provided header.", caller);
 	if (sky_frame == AST__NULL || !astIsASkyFrame(sky_frame))
-		pgast_ast_error(PGAST_BAD_INPUT, "pgAST error (%s): The provided WCS does not contain a sky frame.", caller);
+		return AST__NULL; // a WCS, but not a celestial one
 
 	astSet(wcs, "System=ICRS");
 	if (!astOK)

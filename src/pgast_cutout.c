@@ -118,6 +118,11 @@ pgast_cutout(PG_FUNCTION_ARGS) // (fits_header text, ra double, dec double, side
 	// Read the WCS info from the header.
 	fitsChan = cstring2fitsChan(fits_header);
 	wcs_frames = pgast_read_icrs_wcs(fitsChan, "pgast_cutout");
+	if (wcs_frames == AST__NULL) {
+		// no celestial WCS: no cutout
+		pgast_ast_end();
+		PG_RETURN_NULL();
+	}
 	sky_frame = astGetFrame(wcs_frames, AST__CURRENT);
 	// ---------------------------------------------
 
